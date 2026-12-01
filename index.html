@@ -261,10 +261,7 @@ async function answer(qid, text, btn){
 async function freeSend(btn){
   const text = (drafts["free"] || "").trim();
   if (!text) return;
-  if (!confirm("この指示をPCのClaudeに送りますか？
-（PCで新しいClaude Codeが起動して作業します）
-
-" + text)) return;
+  if (!confirm("この指示をPCのClaudeに送りますか？\n（PCで新しいClaude Codeが起動して作業します）\n\n" + text)) return;
   btn.disabled = true;
   try { await send({free:1, a:text}, "free", text); }
   catch(e){ alert("送信できませんでした: " + e.message); }
