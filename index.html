@@ -98,6 +98,14 @@ footer a{color:var(--sub)}
 .use .stats span{font-size:11px;color:var(--sub)}
 .use .ft{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--sub);margin-top:8px}
 .use .ft a{color:var(--acc)}
+.free{border:2px solid var(--acc)}
+.free .hint{font-size:12px;color:var(--sub);margin:0 0 6px}
+.free textarea{min-height:66px}
+.fl{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.fl .fi{font-size:13px;margin:0 0 7px}
+.fl .fa{white-space:pre-wrap}
+.fl .fs{font-size:12px;color:var(--sub)}
+.fl .fs b{font-weight:600}
 .err{background:var(--bad2);color:var(--bad);border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:10px}
 </style>
 </head>
@@ -106,7 +114,7 @@ footer a{color:var(--sub)}
 <script>
 "use strict";
 const NTFY = "https://ntfy.sh";
-const VER = "2026-11-14a";   // 更新のたびに変える（古いページは自動で読み込み直す）
+const VER = "2026-12-01a";   // 更新のたびに変える（古いページは自動で読み込み直す）
 let VCHK = 0;
 async function checkVersion(){
   if (Date.now() - VCHK < 120000) return;
@@ -250,6 +258,46 @@ async function answer(qid, text, btn){
   catch(e){ alert("送信できませんでした: " + e.message); }
   render();
 }
+async function freeSend(btn){
+  const text = (drafts["free"] || "").trim();
+  if (!text) return;
+  if (!confirm("この指示をPCのClaudeに送りますか？
+（PCで新しいClaude Codeが起動して作業します）
+
+" + text)) return;
+  btn.disabled = true;
+  try { await send({free:1, a:text}, "free", text); }
+  catch(e){ alert("送信できませんでした: " + e.message); }
+  render();
+}
+function freeCard(s){
+  const got = s.fr || [];
+  const mine = (SENT["free"] || []).filter(m => !got.some(f => f.a === m.a));
+  const items = got.map(f => ({a:f.a, t:f.t, f})).concat(mine.map(m => ({a:m.a, t:m.t, f:null})))
+                   .sort((x,y)=>y.t-x.t).slice(0,5);
+  let h = `<h2>💬 Claudeに指示する</h2><div class="card free">
+    <p class="hint">作業中かどうかに関係なく、いつでも指示を送れます。PCで新しいClaude Codeが起動して作業し、下の「進行中」に進捗が出ます。進行中の作業への追加指示は各作業の「指示を送る」からどうぞ。</p>
+    <textarea rows="3" data-draft="free" placeholder="例：作業用BGMの動画を作って／Videosフォルダの容量を調べて">${esc(drafts["free"]||"")}</textarea>
+    <div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="primary" id="freebtn">Claudeに送る</button></div>`;
+  if (items.length) {
+    h += `<div class="fl">`;
+    for (const it of items) {
+      let stt;
+      if (!it.f) stt = `<b>送信済み</b>・PCの受信待ち（PCの電源が切れていると、起動後に始まります）`;
+      else {
+        const j = (s.jobs||[]).find(x => x.id === it.f.job);
+        const L = {run:"作業中", ask:"確認待ち", done:"完了", fail:"エラー"};
+        stt = it.f.st === "new" ? `<b>PCが受信</b>・起動待ち`
+            : it.f.st === "fail" ? `<b style="color:var(--bad)">起動に失敗</b>`
+            : j ? `<b>${L[j.status]||j.status}</b>${j.pct!=null&&j.status!=="done"?"・"+j.pct+"%":""}・${esc(j.title)}`
+            : `<b>Claudeが起動済み</b>`;
+      }
+      h += `<div class="fi"><div class="fa">📱 ${esc(it.a)}</div><div class="fs">${hm(it.t)}・${stt}</div></div>`;
+    }
+    h += `</div>`;
+  }
+  return h + `</div>`;
+}
 async function instruct(jid, btn){
   const text = (drafts["j:"+jid] || "").trim();
   if (!text) return;
@@ -318,6 +366,7 @@ function render(){
   const s = SNAP || {jobs:[], qs:[], ts:0};
   // PCが回答を受け取ったら送信済みの控えを消す
   for (const q of s.qs) if (q.ans && SENT["q:"+q.id]) delete SENT["q:"+q.id];
+  if (SENT["free"]) SENT["free"] = SENT["free"].filter(m => !(s.fr||[]).some(f => f.a === m.a) && Date.now()/1000 - m.t < 3*86400);
   for (const j of s.jobs) if (SENT["j:"+j.id]) SENT["j:"+j.id] = SENT["j:"+j.id].filter(m => !(j.inbox||[]).some(x=>x.a===m.a));
   ls.set("cp-sent", SENT);
 
@@ -331,6 +380,7 @@ function render(){
     <p class="meta ${old?"stale":""}">${s.ts?"PCからの最終更新 "+hm(s.ts)+"（"+ago(s.ts)+"）":"まだデータがありません"}${old?"・PCがオフの可能性があります":""}</p>`;
   if (ERR) h += `<div class="err">${esc(ERR)}</div>`;
   if (openQ.length) h += `<h2>❓ 確認待ち（${openQ.length}）</h2>` + openQ.map(qCard).join("");
+  h += freeCard(s);
   h += `<h2>進行中（${active.length}）</h2>` + (active.length ? active.map(jobCard).join("") : `<div class="card empty">いま進行中の作業はありません</div>`);
   h += usageCard();
   h += memCard();
@@ -349,6 +399,7 @@ function render(){
     if (confirm(`「${o}」で回答しますか？`)) answer(q.id, o, b);
   });
   app.querySelectorAll("button[data-ans]").forEach(b => b.onclick = () => answer(b.dataset.ans, drafts["q:"+b.dataset.ans], b));
+  const fb = $("#freebtn"); if (fb) fb.onclick = () => freeSend(fb);
   app.querySelectorAll("button[data-ins]").forEach(b => b.onclick = () => instruct(b.dataset.ins, b));
   app.querySelectorAll("details[data-job]").forEach(d => d.ontoggle = () => {
     d.open ? openJobs.add(d.dataset.job) : openJobs.delete(d.dataset.job); ls.set("cp-open", [...openJobs]);
